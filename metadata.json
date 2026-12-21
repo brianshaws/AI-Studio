@@ -1,0 +1,6 @@
+{
+  "name": "Jewel Pop Boutique",
+  "description": "A colorful 3D portrait match-3 gem puzzle and doll dress-up game for children.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
