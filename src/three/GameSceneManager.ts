@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { soundEngine } from '../audio/soundEngine';
 import {
+  getSymbolMapForSet,
+  resolveLearningSet,
+} from '../data/learning';
+import {
   areAdjacent,
   BOARD_SIZE,
   BoardGrid,
@@ -11,10 +15,14 @@ import {
 } from '../game/match3Engine';
 import {
   CascadeStep,
+  DollAppearance,
+  DollGender,
   EquippedOutfit,
   GemKind,
   GridCoord,
-  SkinToneId,
+  LearningMode,
+  LearningSet,
+  LearningSymbol,
 } from '../types/game';
 import { DollRig } from './dollBuilder';
 import { GEM_SPECS, GemAssetLibrary } from './gemBuilder';
@@ -24,6 +32,7 @@ export interface MatchEventPayload {
   scoreEarned: number;
   comboLevel: number;
   matchCount: number;
+  matchedSymbols: LearningSymbol[];
 }
 
 export interface GameSceneCallbacks {
@@ -68,7 +77,6 @@ const CELL_SPACING = 0.94;
 const BOARD_CENTER_Y = -1.78;
 const PEDESTAL_TOP_Y = 2.02;
 
-// Pre-allocated math helpers (zero GC inside animation loop)
 const _tmpVec = new THREE.Vector3();
 const _tmpVec2 = new THREE.Vector3();
 const _camTargetPos = new THREE.Vector3();
@@ -96,21 +104,20 @@ function createBackdropTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 0, 1024);
-  grad.addColorStop(0, '#bae6fd'); // bright pastel sky
-  grad.addColorStop(0.38, '#fbcfe8'); // cotton candy pink
-  grad.addColorStop(0.72, '#fef3c7'); // warm buttercream
-  grad.addColorStop(1, '#e9d5ff'); // soft lilac bottom
+  grad.addColorStop(0, '#7dd3fc'); // sunny sky blue
+  grad.addColorStop(0.4, '#e0f2fe'); // crisp cloud white-blue
+  grad.addColorStop(0.72, '#fef3c7'); // warm buttercream sunshine
+  grad.addColorStop(1, '#ddd6fe'); // playful soft lavender
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 1024);
 
-  // Soft pastel polka bokeh circles in background
   const dots = [
-    { x: 75, y: 120, r: 58, c: 'rgba(255,255,255,0.28)' },
-    { x: 430, y: 170, r: 74, c: 'rgba(255,255,255,0.22)' },
-    { x: 110, y: 390, r: 44, c: 'rgba(255,245,157,0.28)' },
-    { x: 420, y: 450, r: 52, c: 'rgba(255,255,255,0.25)' },
-    { x: 90, y: 780, r: 64, c: 'rgba(255,255,255,0.22)' },
-    { x: 435, y: 840, r: 56, c: 'rgba(251,113,133,0.14)' },
+    { x: 75, y: 120, r: 58, c: 'rgba(255,255,255,0.34)' },
+    { x: 430, y: 170, r: 74, c: 'rgba(255,255,255,0.28)' },
+    { x: 110, y: 390, r: 44, c: 'rgba(253,224,71,0.26)' },
+    { x: 420, y: 450, r: 52, c: 'rgba(255,255,255,0.28)' },
+    { x: 90, y: 780, r: 64, c: 'rgba(167,243,208,0.28)' },
+    { x: 435, y: 840, r: 56, c: 'rgba(196,181,253,0.26)' },
   ];
   dots.forEach((d) => {
     ctx.fillStyle = d.c;
@@ -130,9 +137,9 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
   const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(67, 20, 82, 0.36)');
-  grad.addColorStop(0.6, 'rgba(67, 20, 82, 0.14)');
-  grad.addColorStop(1, 'rgba(67, 20, 82, 0)');
+  grad.addColorStop(0, 'rgba(30, 41, 90, 0.34)');
+  grad.addColorStop(0.6, 'rgba(30, 41, 90, 0.14)');
+  grad.addColorStop(1, 'rgba(30, 41, 90, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -177,6 +184,11 @@ export class GameSceneManager {
   private readonly hintRingB: THREE.Mesh;
   private readonly boardHitPlane: THREE.Mesh;
 
+  private learningMode: LearningMode;
+  private learningSet: LearningSet;
+  private symbolMap: Record<GemKind, LearningSymbol>;
+  private preferredHintKind: GemKind | null = null;
+
   private board: BoardGrid;
   private visuals = new Map<number, GemVisual>();
   private sparkles: SparkleParticle[] = [];
@@ -184,14 +196,13 @@ export class GameSceneManager {
 
   private readonly sparkleGeo = new THREE.OctahedronGeometry(0.11, 0);
 
-  // Input & Game state
-  private isShopOpen = false;
+  private isDrawerOpen = false;
+  private isShopZoom = false;
   private isBusy = false;
   private selectedCell: GridCoord | null = null;
   private hintPair: [GridCoord, GridCoord] | null = null;
   private idleSeconds = 0;
 
-  // Pointer gesture tracking
   private pointerDown = false;
   private pointerMode: 'none' | 'board' | 'doll' = 'none';
   private pointerStartX = 0;
@@ -204,23 +215,30 @@ export class GameSceneManager {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
 
-  // Animation timers / pending async choreography
   private frameId = 0;
   private disposed = false;
   private pendingTimeouts: number[] = [];
 
-  // Camera framing
   private aspect = 9 / 16;
 
   constructor(
     container: HTMLElement,
+    initialGender: DollGender,
     initialOutfit: EquippedOutfit,
-    initialSkinTone: SkinToneId,
+    initialAppearance: DollAppearance,
+    initialLearningMode: LearningMode,
+    initialLearningSetId: string,
     callbacks: GameSceneCallbacks
   ) {
     this.container = container;
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.learningMode = initialLearningMode;
+    this.learningSet = resolveLearningSet(
+      initialLearningMode,
+      initialLearningSetId
+    );
+    this.symbolMap = getSymbolMapForSet(this.learningSet);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
@@ -245,7 +263,6 @@ export class GameSceneManager {
     this.scene = new THREE.Scene();
     this.scene.background = createBackdropTexture();
 
-    // Studio PBR environment reflections (works on all devices)
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(
       new RoomEnvironment(),
@@ -255,11 +272,10 @@ export class GameSceneManager {
 
     this.camera = new THREE.PerspectiveCamera(38, 9 / 16, 0.2, 60);
 
-    // 3-Point Warm/Cool Studio Lighting Rig
-    const hemiLight = new THREE.HemisphereLight('#fff5f9', '#c4b5fd', 1.15);
+    const hemiLight = new THREE.HemisphereLight('#f0f9ff', '#c4b5fd', 1.15);
     this.scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight('#fff8eb', 1.65);
+    const keyLight = new THREE.DirectionalLight('#fffbeb', 1.65);
     keyLight.position.set(4.5, 9.5, 8.5);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -275,27 +291,26 @@ export class GameSceneManager {
     rimLight.position.set(-5.5, 6.0, -5.5);
     this.scene.add(rimLight);
 
-    const fillLight = new THREE.PointLight('#ffd1e6', 0.85, 22);
+    const fillLight = new THREE.PointLight('#fde68a', 0.8, 22);
     fillLight.position.set(-3.5, 2.5, 6.5);
     this.scene.add(fillLight);
 
-    // Build Boutique Stage & 3D Doll
     this.buildBoutiqueStage();
 
-    this.dollRig = new DollRig(initialOutfit, initialSkinTone);
+    this.dollRig = new DollRig(initialGender, initialOutfit, initialAppearance);
     this.dollRig.root.position.set(0, PEDESTAL_TOP_Y, -0.15);
     this.dollRig.root.scale.setScalar(1.3);
     this.scene.add(this.dollRig.root);
 
-    // Build 3D Gem Board Tray & Gems
-    this.gemLibrary = new GemAssetLibrary();
+    this.gemLibrary = new GemAssetLibrary(
+      this.renderer.capabilities.getMaxAnisotropy()
+    );
     this.scene.add(this.boardGroup);
     this.scene.add(this.gemsGroup);
     this.scene.add(this.fxGroup);
 
     this.buildBoardTray();
 
-    // Invisible hit plane for crisp raycast picking across the 6x6 grid
     const boardSpan = BOARD_SIZE * CELL_SPACING;
     this.boardHitPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(boardSpan, boardSpan),
@@ -304,7 +319,6 @@ export class GameSceneManager {
     this.boardHitPlane.position.set(0, BOARD_CENTER_Y, 0.25);
     this.scene.add(this.boardHitPlane);
 
-    // Selection & Hint 3D rings
     const ringGeo = new THREE.TorusGeometry(0.45, 0.052, 12, 28);
     this.selectionRing = new THREE.Mesh(
       ringGeo,
@@ -322,7 +336,7 @@ export class GameSceneManager {
     const hintMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
     });
     this.hintRingA = new THREE.Mesh(ringGeo, hintMat);
     this.hintRingB = new THREE.Mesh(ringGeo, hintMat);
@@ -330,11 +344,9 @@ export class GameSceneManager {
     this.hintRingB.visible = false;
     this.scene.add(this.hintRingA, this.hintRingB);
 
-    // Initialize Match-3 Board
-    this.board = createInitialBoard();
+    this.board = createInitialBoard(this.learningMode);
     this.syncVisualsFromBoard();
 
-    // Sizing & initial camera snap
     this.handleResize();
     this.computeCameraTargets(_camTargetPos, _camTargetLook);
     this.camera.position.copy(_camTargetPos);
@@ -353,11 +365,10 @@ export class GameSceneManager {
     const stageGroup = new THREE.Group();
     stageGroup.position.set(0, PEDESTAL_TOP_Y, -0.15);
 
-    // Plush pastel circular turntable pedestal (top sits cleanly at local y = 0)
     const velvetMat = new THREE.MeshPhysicalMaterial({
-      color: '#f9a8d4',
-      roughness: 0.55,
-      sheen: 0.8,
+      color: '#60a5fa',
+      roughness: 0.45,
+      sheen: 0.75,
       sheenColor: new THREE.Color('#ffffff'),
     });
     const goldMat = new THREE.MeshStandardMaterial({
@@ -366,7 +377,7 @@ export class GameSceneManager {
       metalness: 0.86,
     });
     const creamMat = new THREE.MeshStandardMaterial({
-      color: '#fff7fb',
+      color: '#fffdf7',
       roughness: 0.42,
     });
 
@@ -393,7 +404,6 @@ export class GameSceneManager {
     baseStep.position.set(0, -0.35, 0);
     stageGroup.add(baseStep);
 
-    // Soft contact shadow directly under doll feet (offset +0.015 so zero Z-fighting)
     const contactShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(1.45, 1.45),
       new THREE.MeshBasicMaterial({
@@ -406,7 +416,6 @@ export class GameSceneManager {
     contactShadow.position.set(0, 0.015, 0);
     stageGroup.add(contactShadow);
 
-    // Decorative boutique archway framing behind the doll
     const archGroup = new THREE.Group();
     archGroup.position.set(0, 1.55, -1.15);
 
@@ -422,7 +431,6 @@ export class GameSceneManager {
     );
     archGroup.add(archGoldTrim);
 
-    // Floating decorative 3D pastel bunting gems along arch
     const gemColors = ['#fb7185', '#fbbf24', '#38bdf8', '#a855f7', '#34d399'];
     for (let i = 0; i < 7; i++) {
       const a = 0.25 + (i / 6) * (Math.PI - 0.5);
@@ -447,7 +455,6 @@ export class GameSceneManager {
     const outerW = span + 0.52;
     const outerH = span + 0.52;
 
-    // Outer chunky glossy pastel tray
     const outerShape = createRoundedRectShape(outerW, outerH, 0.48);
     const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
       depth: 0.32,
@@ -459,11 +466,11 @@ export class GameSceneManager {
     outerGeo.center();
 
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: '#ff8ec7',
-      roughness: 0.28,
+      color: '#38bdf8',
+      roughness: 0.26,
       metalness: 0.05,
-      clearcoat: 0.75,
-      clearcoatRoughness: 0.18,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.16,
     });
 
     const outerMesh = new THREE.Mesh(outerGeo, frameMat);
@@ -471,7 +478,6 @@ export class GameSceneManager {
     outerMesh.receiveShadow = true;
     this.boardGroup.add(outerMesh);
 
-    // Inner recessed creamy board surface
     const innerShape = createRoundedRectShape(span + 0.14, span + 0.14, 0.28);
     const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
       depth: 0.12,
@@ -479,15 +485,14 @@ export class GameSceneManager {
     });
     innerGeo.center();
     const innerMat = new THREE.MeshStandardMaterial({
-      color: '#fff6fb',
-      roughness: 0.55,
+      color: '#f8fafc',
+      roughness: 0.52,
     });
     const innerMesh = new THREE.Mesh(innerGeo, innerMat);
     innerMesh.position.set(0, BOARD_CENTER_Y, -0.15);
     innerMesh.receiveShadow = true;
     this.boardGroup.add(innerMesh);
 
-    // 36 individual beveled pastel tile pads
     const padShape = createRoundedRectShape(
       CELL_SPACING - 0.1,
       CELL_SPACING - 0.1,
@@ -503,11 +508,11 @@ export class GameSceneManager {
     padGeo.center();
 
     const padMatA = new THREE.MeshStandardMaterial({
-      color: '#f5e1ff',
+      color: '#e0f2fe',
       roughness: 0.5,
     });
     const padMatB = new THREE.MeshStandardMaterial({
-      color: '#ffe8f3',
+      color: '#fef9c3',
       roughness: 0.5,
     });
 
@@ -532,8 +537,7 @@ export class GameSceneManager {
     return new THREE.Vector3(x, y, 0.24);
   }
 
-  private syncVisualsFromBoard(): void {
-    // Clear existing gem meshes
+  private syncVisualsFromBoard(dropIn = false): void {
     this.visuals.forEach((v) => {
       this.gemsGroup.remove(v.mesh);
     });
@@ -542,9 +546,17 @@ export class GameSceneManager {
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const cell = this.board[r][c];
-        const mesh = this.gemLibrary.createGemMesh(cell.kind);
-        const pos = this.gridToWorld(r, c);
-        mesh.position.copy(pos);
+        const symbol = this.symbolMap[cell.kind];
+        const mesh = this.gemLibrary.createGemMesh(
+          cell.kind,
+          symbol,
+          cell.letterCase
+        );
+        const targetPos = this.gridToWorld(r, c);
+        const startPos = dropIn
+          ? this.gridToWorld(r - 3, c)
+          : targetPos.clone();
+        mesh.position.copy(startPos);
         this.gemsGroup.add(mesh);
 
         this.visuals.set(cell.id, {
@@ -553,16 +565,44 @@ export class GameSceneManager {
           mesh,
           row: r,
           col: c,
-          startPos: pos.clone(),
-          targetPos: pos.clone(),
-          moveT: 1,
-          moveDuration: 0.2,
+          startPos,
+          targetPos,
+          moveT: dropIn ? 0 : 1,
+          moveDuration: dropIn ? 0.28 + r * 0.03 : 0.2,
           popping: false,
           popT: 0,
           basePhase: (r * 0.7 + c * 1.1) % (Math.PI * 2),
         });
       }
     }
+  }
+
+  public setLearningConfig(mode: LearningMode, setId: string): void {
+    const nextSet = resolveLearningSet(mode, setId);
+    const changed =
+      this.learningMode !== mode || this.learningSet.id !== nextSet.id;
+    if (!changed) return;
+
+    this.pendingTimeouts.forEach((id) => clearTimeout(id));
+    this.pendingTimeouts = [];
+    this.isBusy = false;
+    this.clearSelection();
+    this.clearHint();
+
+    this.learningMode = mode;
+    this.learningSet = nextSet;
+    this.symbolMap = getSymbolMapForSet(nextSet);
+    this.board = createInitialBoard(mode);
+    this.syncVisualsFromBoard(true);
+  }
+
+  public setPreferredHintKind(kind: GemKind | null): void {
+    this.preferredHintKind = kind;
+  }
+
+  public celebrateTargetMatch(): void {
+    this.dollRig.triggerCelebrate(1.55);
+    this.spawnDollCelebrationSparkles();
   }
 
   private scheduleTimeout(fn: () => void, ms: number): void {
@@ -584,9 +624,12 @@ export class GameSceneManager {
     this.hintRingB.visible = false;
   }
 
-  public showHint(): void {
-    if (this.isBusy || this.isShopOpen) return;
-    const move = findValidMove(this.board);
+  public showHint(preferredKind?: GemKind | null): void {
+    if (this.isBusy || this.isDrawerOpen) return;
+    const move = findValidMove(
+      this.board,
+      preferredKind ?? this.preferredHintKind
+    );
     if (!move) return;
     this.hintPair = move;
     const pA = this.gridToWorld(move[0].row, move[0].col);
@@ -598,9 +641,10 @@ export class GameSceneManager {
     soundEngine.playHint();
   }
 
-  public setShopOpen(open: boolean): void {
-    this.isShopOpen = open;
-    if (open) {
+  public setDrawerState(drawerOpen: boolean, zoomOnDoll: boolean): void {
+    this.isDrawerOpen = drawerOpen;
+    this.isShopZoom = zoomOnDoll;
+    if (drawerOpen) {
       this.clearSelection();
       this.clearHint();
     } else {
@@ -608,16 +652,19 @@ export class GameSceneManager {
     }
   }
 
-  public updateOutfit(outfit: EquippedOutfit, celebrate = false): void {
+  public updateDollCharacter(
+    gender: DollGender,
+    outfit: EquippedOutfit,
+    appearance: DollAppearance,
+    celebrate = false
+  ): void {
+    this.dollRig.setGender(gender);
+    this.dollRig.setAppearance(appearance);
     this.dollRig.applyOutfit(outfit);
     if (celebrate) {
-      this.dollRig.triggerCelebrate(1.35);
+      this.dollRig.triggerCelebrate(1.3);
       this.spawnDollCelebrationSparkles();
     }
-  }
-
-  public updateSkinTone(tone: SkinToneId): void {
-    this.dollRig.setSkinTone(tone);
   }
 
   private spawnGemSparkles(worldPos: THREE.Vector3, kind: GemKind): void {
@@ -712,7 +759,7 @@ export class GameSceneManager {
   }
 
   private attemptSwap(from: GridCoord, to: GridCoord): void {
-    if (this.isBusy || this.isShopOpen) return;
+    if (this.isBusy || this.isDrawerOpen) return;
     if (!areAdjacent(from, to)) return;
 
     this.idleSeconds = 0;
@@ -731,7 +778,6 @@ export class GameSceneManager {
     const posA = this.gridToWorld(from.row, from.col);
     const posB = this.gridToWorld(to.row, to.col);
 
-    // Animate visual swap
     visA.startPos.copy(visA.mesh.position);
     visA.targetPos.copy(posB);
     visA.moveT = 0;
@@ -742,10 +788,9 @@ export class GameSceneManager {
     visB.moveT = 0;
     visB.moveDuration = 0.17;
 
-    const resolution = resolveSwapMove(this.board, from, to);
+    const resolution = resolveSwapMove(this.board, from, to, this.learningMode);
 
     if (!resolution.valid) {
-      // Gently bounce back so kids see it didn't match 3
       this.scheduleTimeout(() => {
         soundEngine.playInvalid();
         visA.startPos.copy(posB);
@@ -765,13 +810,11 @@ export class GameSceneManager {
       return;
     }
 
-    // Valid swap! Commit initial swap on local visual metadata
     visA.row = to.row;
     visA.col = to.col;
     visB.row = from.row;
     visB.col = from.col;
 
-    // Play cascade steps sequentially
     this.scheduleTimeout(() => {
       this.playCascadeSteps(
         resolution.cascades,
@@ -791,7 +834,7 @@ export class GameSceneManager {
     if (index >= cascades.length) {
       this.board = finalBoard;
       if (shuffled) {
-        this.syncVisualsFromBoard();
+        this.syncVisualsFromBoard(true);
       }
       this.isBusy = false;
       this.callbacks.onMoveCompleted(shuffled);
@@ -800,7 +843,6 @@ export class GameSceneManager {
 
     const step = cascades[index];
 
-    // 1. Pop matched gems + sparkles + flying coins + doll cheer!
     soundEngine.playMatch(step.comboLevel);
     this.scheduleTimeout(() => soundEngine.playCoin(), 90);
 
@@ -818,6 +860,10 @@ export class GameSceneManager {
       }
     });
 
+    // Unique matched educational symbols for this cascade step
+    const uniqueKinds = Array.from(new Set(step.matchedKinds));
+    const matchedSymbols = uniqueKinds.map((k) => this.symbolMap[k]);
+
     this.spawnFlyingCoins(step.matchedCells, step.comboLevel);
     this.dollRig.triggerCelebrate(step.comboLevel >= 2 ? 1.35 : 0.95);
 
@@ -826,9 +872,9 @@ export class GameSceneManager {
       scoreEarned: step.scoreEarned,
       comboLevel: step.comboLevel,
       matchCount: step.matchedCells.length,
+      matchedSymbols,
     });
 
-    // 2. After pop animation, remove popped meshes & drop existing + spawn new gems
     this.scheduleTimeout(() => {
       matchedIds.forEach((id) => {
         const v = this.visuals.get(id);
@@ -838,7 +884,6 @@ export class GameSceneManager {
         }
       });
 
-      // Drop surviving tiles
       step.movedTiles.forEach((m) => {
         const vis = this.visuals.get(m.id);
         if (!vis) return;
@@ -850,9 +895,13 @@ export class GameSceneManager {
         vis.moveDuration = 0.24 + (m.toRow - m.fromRow) * 0.03;
       });
 
-      // Spawn new tiles from above the tray
       step.spawnedTiles.forEach((s) => {
-        const mesh = this.gemLibrary.createGemMesh(s.kind);
+        const symbol = this.symbolMap[s.kind];
+        const mesh = this.gemLibrary.createGemMesh(
+          s.kind,
+          symbol,
+          s.letterCase
+        );
         const startPos = this.gridToWorld(s.fromRow, s.col);
         const targetPos = this.gridToWorld(s.toRow, s.col);
         mesh.position.copy(startPos);
@@ -874,7 +923,6 @@ export class GameSceneManager {
         });
       });
 
-      // 3. Proceed to next cascade step after fall settles
       this.scheduleTimeout(() => {
         this.playCascadeSteps(cascades, index + 1, finalBoard, shuffled);
       }, 330);
@@ -914,9 +962,8 @@ export class GameSceneManager {
 
     const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
 
-    // If shop is open, only doll spinning in top area is active
-    if (this.isShopOpen) {
-      if (relY < 0.52) {
+    if (this.isDrawerOpen) {
+      if (this.isShopZoom && relY < 0.52) {
         this.pointerMode = 'doll';
       } else {
         this.pointerMode = 'none';
@@ -924,7 +971,6 @@ export class GameSceneManager {
       return;
     }
 
-    // Check if touching gem board
     const cell = this.pickBoardCell(e.clientX, e.clientY);
     if (cell && !this.isBusy) {
       this.pointerMode = 'board';
@@ -934,7 +980,6 @@ export class GameSceneManager {
       return;
     }
 
-    // Otherwise, if touching top doll stage, allow dragging to spin the 3D doll!
     if (relY < 0.44) {
       this.pointerMode = 'doll';
       this.pointerStartCell = null;
@@ -1006,8 +1051,10 @@ export class GameSceneManager {
       !this.swipeConsumed &&
       !this.isBusy
     ) {
-      // Tap-to-select & tap-adjacent-to-swap fallback
       const tapped = this.pointerStartCell;
+      const tappedCell = this.board[tapped.row][tapped.col];
+      const tappedSymbol = this.symbolMap[tappedCell.kind];
+
       if (this.selectedCell) {
         if (
           this.selectedCell.row === tapped.row &&
@@ -1022,6 +1069,7 @@ export class GameSceneManager {
           this.selectionRing.position.set(pos.x, pos.y, 0.28);
           this.selectionRing.visible = true;
           soundEngine.playSelect();
+          soundEngine.speak(tappedSymbol.spokenShort);
         }
       } else {
         this.selectedCell = tapped;
@@ -1029,6 +1077,7 @@ export class GameSceneManager {
         this.selectionRing.position.set(pos.x, pos.y, 0.28);
         this.selectionRing.visible = true;
         soundEngine.playSelect();
+        soundEngine.speak(tappedSymbol.spokenShort);
       }
     }
 
@@ -1068,15 +1117,13 @@ export class GameSceneManager {
     const halfFovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalf = Math.tan(halfFovRad);
 
-    if (this.isShopOpen) {
-      // Frame doll cleanly in upper half above the wardrobe drawer
+    if (this.isShopZoom) {
       const distV = 3.95 / tanHalf;
       const distH = 2.6 / (tanHalf * Math.max(0.4, this.aspect));
       const dist = Math.max(distV, distH);
       outPos.set(0, 2.35, dist);
       outLook.set(0, 1.85, -0.15);
     } else {
-      // Frame both the 3D doll stage (top) and 6x6 3D gem board (bottom)
       const desiredHalfH = 6.25;
       const desiredHalfW = 3.45;
       const distV = desiredHalfH / tanHalf;
@@ -1088,7 +1135,6 @@ export class GameSceneManager {
   }
 
   private updateScene(elapsed: number, dt: number): void {
-    // 1. Smoothly damp camera between Gameplay view and Dress-Up Shop showcase view
     this.computeCameraTargets(_camTargetPos, _camTargetLook);
     this.camera.position.x = THREE.MathUtils.damp(
       this.camera.position.x,
@@ -1128,14 +1174,12 @@ export class GameSceneManager {
     );
     this.camera.lookAt(_camCurrentLook);
 
-    // 2. Update 3D Doll idle, flutter, and celebration animation
     this.dollRig.update(elapsed, dt);
 
-    // 3. Gentle auto-hint after 6 seconds idle so kids never feel stuck
-    if (!this.isBusy && !this.isShopOpen) {
+    if (!this.isBusy && !this.isDrawerOpen) {
       this.idleSeconds += dt;
       if (this.idleSeconds > 6.2 && !this.hintPair) {
-        const move = findValidMove(this.board);
+        const move = findValidMove(this.board, this.preferredHintKind);
         if (move) {
           this.hintPair = move;
           const pA = this.gridToWorld(move[0].row, move[0].col);
@@ -1148,7 +1192,6 @@ export class GameSceneManager {
       }
     }
 
-    // Pulse selection & hint rings
     if (this.selectionRing.visible) {
       const s = 1 + Math.sin(elapsed * 8) * 0.08;
       this.selectionRing.scale.setScalar(s);
@@ -1160,7 +1203,6 @@ export class GameSceneManager {
       this.hintRingB.scale.setScalar(s);
     }
 
-    // 4. Update all 3D Gem tiles (slide, drop bounce, pop, subtle glossy idle glint)
     this.visuals.forEach((v) => {
       if (v.popping) {
         v.popT = Math.min(1, v.popT + dt / 0.22);
@@ -1175,7 +1217,6 @@ export class GameSceneManager {
 
       if (v.moveT < 1) {
         v.moveT = Math.min(1, v.moveT + dt / Math.max(0.05, v.moveDuration));
-        // Smooth easeOutBack for tactile bouncy toy feel
         const t = v.moveT;
         const c1 = 1.35;
         const c3 = c1 + 1;
@@ -1189,7 +1230,7 @@ export class GameSceneManager {
         this.selectedCell !== null &&
         this.selectedCell.row === v.row &&
         this.selectedCell.col === v.col;
-      const targetScale = isSelected ? 1.15 : 1.0;
+      const targetScale = isSelected ? 1.14 : 1.0;
       const curScale = THREE.MathUtils.damp(
         v.mesh.scale.x,
         targetScale,
@@ -1197,11 +1238,11 @@ export class GameSceneManager {
         dt
       );
       v.mesh.scale.setScalar(curScale);
-      v.mesh.rotation.y = Math.sin(elapsed * 1.8 + v.basePhase) * 0.22;
-      v.mesh.rotation.x = Math.cos(elapsed * 1.4 + v.basePhase) * 0.08;
+      // Gentle glint tilt while keeping letter/number face super legible
+      v.mesh.rotation.y = Math.sin(elapsed * 1.6 + v.basePhase) * 0.11;
+      v.mesh.rotation.x = Math.cos(elapsed * 1.3 + v.basePhase) * 0.05;
     });
 
-    // 5. Update 3D Sparkle bursts
     for (let i = this.sparkles.length - 1; i >= 0; i--) {
       const p = this.sparkles[i];
       p.life += dt;
@@ -1219,7 +1260,6 @@ export class GameSceneManager {
       p.mesh.scale.setScalar(Math.max(0.01, remain));
     }
 
-    // 6. Update Flying 3D Golden Coins arcing up to the HUD coin counter
     for (let i = this.flyingCoins.length - 1; i >= 0; i--) {
       const fc = this.flyingCoins[i];
       fc.t += dt / fc.duration;
@@ -1235,7 +1275,6 @@ export class GameSceneManager {
       }
       const u = fc.t;
       const inv = 1 - u;
-      // Quadratic Bezier without allocations
       _tmpVec.copy(fc.start).multiplyScalar(inv * inv);
       _tmpVec2.copy(fc.control).multiplyScalar(2 * inv * u);
       _tmpVec.add(_tmpVec2);

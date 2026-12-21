@@ -1,31 +1,55 @@
 import {
+  DollAppearance,
+  DollGender,
+  DollPreset,
   EquippedOutfit,
+  EyeColorOption,
+  HairColorOption,
   SkinToneOption,
   WardrobeCategory,
   WardrobeItem,
 } from '../types/game';
 
 export const SKIN_TONES: SkinToneOption[] = [
-  { id: 'peach', name: 'Peach', hex: '#ffdfc4', blushHex: '#ff96a8' },
-  { id: 'honey', name: 'Honey', hex: '#f0be93', blushHex: '#f27d8d' },
-  { id: 'caramel', name: 'Caramel', hex: '#c68652', blushHex: '#d96878' },
-  { id: 'cocoa', name: 'Cocoa', hex: '#865032', blushHex: '#b34e5e' },
+  { id: 'fair', name: 'Porcelain', hex: '#ffebd9', blushHex: '#ff9fb0' },
+  { id: 'peach', name: 'Peach', hex: '#ffdfc4', blushHex: '#ff91a4' },
+  { id: 'tan', name: 'Warm Tan', hex: '#f0be93', blushHex: '#ef7b8c' },
+  { id: 'honey', name: 'Golden', hex: '#d89b6a', blushHex: '#df6c7d' },
+  { id: 'caramel', name: 'Caramel', hex: '#ad6d3f', blushHex: '#c85a6a' },
+  { id: 'cocoa', name: 'Deep Cocoa', hex: '#734227', blushHex: '#9d4352' },
+];
+
+export const EYE_COLORS: EyeColorOption[] = [
+  { id: 'brown', name: 'Brown', hex: '#432818' },
+  { id: 'blue', name: 'Ocean Blue', hex: '#1d6fd8' },
+  { id: 'green', name: 'Emerald', hex: '#168a5c' },
+  { id: 'hazel', name: 'Hazel', hex: '#7f5a20' },
+  { id: 'violet', name: 'Violet', hex: '#5b2d90' },
+];
+
+export const HAIR_COLORS: HairColorOption[] = [
+  { id: 'chestnut', name: 'Chestnut', hex: '#6d432a' },
+  { id: 'black', name: 'Jet Black', hex: '#231f20' },
+  { id: 'blonde', name: 'Sunny Blonde', hex: '#eab308' },
+  { id: 'copper', name: 'Copper Red', hex: '#c2512a' },
+  { id: 'pink', name: 'Bubblegum', hex: '#f472b6' },
+  { id: 'sky', name: 'Sky Blue', hex: '#38bdf8' },
 ];
 
 export const WARDROBE_CATEGORIES: Array<{ id: WardrobeCategory; label: string }> = [
-  { id: 'dress', label: 'Dresses' },
+  { id: 'dress', label: 'Outfits' },
   { id: 'hat', label: 'Hats' },
   { id: 'hair', label: 'Hair' },
   { id: 'glasses', label: 'Glasses' },
-  { id: 'wings', label: 'Wings' },
+  { id: 'wings', label: 'Back' },
   { id: 'prop', label: 'Props' },
 ];
 
 export const WARDROBE_ITEMS: WardrobeItem[] = [
-  // Dresses
+  // Outfits (Boys, Girls & Adventure)
   {
     id: 'dress_daisy',
-    name: 'Daisy Sundress',
+    name: 'Daisy Dress',
     category: 'dress',
     price: 0,
     primaryColor: '#ff7eb6',
@@ -33,6 +57,27 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     accentColor: '#ffffff',
     styleVariant: 'sundress',
     starter: true,
+  },
+  {
+    id: 'outfit_star_tee',
+    name: 'Star Tee & Jeans',
+    category: 'dress',
+    price: 0,
+    primaryColor: '#2563eb',
+    secondaryColor: '#38bdf8',
+    accentColor: '#facc15',
+    styleVariant: 'sporty',
+    starter: true,
+  },
+  {
+    id: 'outfit_hero',
+    name: 'Super Hero',
+    category: 'dress',
+    price: 30,
+    primaryColor: '#1d4ed8',
+    secondaryColor: '#ef4444',
+    accentColor: '#facc15',
+    styleVariant: 'hero',
   },
   {
     id: 'dress_berry',
@@ -45,6 +90,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'princess',
   },
   {
+    id: 'outfit_explorer',
+    name: 'Dino Explorer',
+    category: 'dress',
+    price: 45,
+    primaryColor: '#10b981',
+    secondaryColor: '#d97706',
+    accentColor: '#fef08a',
+    styleVariant: 'explorer',
+  },
+  {
     id: 'dress_mermaid',
     name: 'Ocean Shimmer',
     category: 'dress',
@@ -53,6 +108,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     secondaryColor: '#67e8f9',
     accentColor: '#f472b6',
     styleVariant: 'scallop',
+  },
+  {
+    id: 'outfit_astronaut',
+    name: 'Astronaut Suit',
+    category: 'dress',
+    price: 60,
+    primaryColor: '#f8fafc',
+    secondaryColor: '#0284c7',
+    accentColor: '#f97316',
+    styleVariant: 'astronaut',
   },
   {
     id: 'dress_starry',
@@ -65,6 +130,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'starry',
   },
   {
+    id: 'outfit_knight',
+    name: 'Royal Knight',
+    category: 'dress',
+    price: 80,
+    primaryColor: '#94a3b8',
+    secondaryColor: '#2563eb',
+    accentColor: '#fbbf24',
+    styleVariant: 'knight',
+  },
+  {
     id: 'dress_rainbow',
     name: 'Rainbow Tutu',
     category: 'dress',
@@ -73,16 +148,6 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     secondaryColor: '#38bdf8',
     accentColor: '#facc15',
     styleVariant: 'tutu',
-  },
-  {
-    id: 'dress_royal',
-    name: 'Ruby Ballgown',
-    category: 'dress',
-    price: 100,
-    primaryColor: '#e11d48',
-    secondaryColor: '#fef08a',
-    accentColor: '#ffffff',
-    styleVariant: 'ballgown',
   },
 
   // Hats & Crowns
@@ -98,6 +163,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     starter: true,
   },
   {
+    id: 'hat_cap',
+    name: 'Sporty Cap',
+    category: 'hat',
+    price: 25,
+    primaryColor: '#ef4444',
+    secondaryColor: '#ffffff',
+    accentColor: '#fbbf24',
+    styleVariant: 'cap',
+  },
+  {
     id: 'hat_tiara',
     name: 'Gold Tiara',
     category: 'hat',
@@ -108,14 +183,24 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'tiara',
   },
   {
-    id: 'hat_beret',
-    name: 'Berry Beret',
+    id: 'hat_crown',
+    name: 'Royal Crown',
     category: 'hat',
     price: 35,
-    primaryColor: '#f43f5e',
-    secondaryColor: '#4ade80',
-    accentColor: '#ffe4e6',
-    styleVariant: 'beret',
+    primaryColor: '#fbbf24',
+    secondaryColor: '#2563eb',
+    accentColor: '#ef4444',
+    styleVariant: 'crown',
+  },
+  {
+    id: 'hat_dino',
+    name: 'Dino Hood',
+    category: 'hat',
+    price: 40,
+    primaryColor: '#22c55e',
+    secondaryColor: '#facc15',
+    accentColor: '#dcfce7',
+    styleVariant: 'dino',
   },
   {
     id: 'hat_bunny',
@@ -131,7 +216,7 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     id: 'hat_flower',
     name: 'Flower Crown',
     category: 'hat',
-    price: 55,
+    price: 50,
     primaryColor: '#4ade80',
     secondaryColor: '#fb7185',
     accentColor: '#facc15',
@@ -141,14 +226,14 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     id: 'hat_wizard',
     name: 'Starry Hat',
     category: 'hat',
-    price: 70,
+    price: 65,
     primaryColor: '#8b5cf6',
     secondaryColor: '#fbbf24',
     accentColor: '#ede9fe',
     styleVariant: 'wizard',
   },
 
-  // Hairstyles
+  // Hairstyles (colored dynamically by the doll's chosen hair color!)
   {
     id: 'hair_bob',
     name: 'Sweet Bob',
@@ -161,18 +246,60 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     starter: true,
   },
   {
+    id: 'hair_spiky',
+    name: 'Spiky Crop',
+    category: 'hair',
+    price: 0,
+    primaryColor: '#6d432a',
+    secondaryColor: '#38bdf8',
+    accentColor: '#facc15',
+    styleVariant: 'spiky',
+    starter: true,
+  },
+  {
+    id: 'hair_curls',
+    name: 'Curly Puffs',
+    category: 'hair',
+    price: 0,
+    primaryColor: '#231f20',
+    secondaryColor: '#facc15',
+    accentColor: '#ffffff',
+    styleVariant: 'curls',
+    starter: true,
+  },
+  {
+    id: 'hair_swoop',
+    name: 'Cool Swoop',
+    category: 'hair',
+    price: 25,
+    primaryColor: '#eab308',
+    secondaryColor: '#2563eb',
+    accentColor: '#ffffff',
+    styleVariant: 'swoop',
+  },
+  {
     id: 'hair_pigtails',
-    name: 'Sunny Pigtails',
+    name: 'Twin Pigtails',
     category: 'hair',
     price: 30,
-    primaryColor: '#f5b841',
+    primaryColor: '#eab308',
     secondaryColor: '#38bdf8',
     accentColor: '#ffffff',
     styleVariant: 'pigtails',
   },
   {
+    id: 'hair_mohawk',
+    name: 'Star Ridge',
+    category: 'hair',
+    price: 35,
+    primaryColor: '#38bdf8',
+    secondaryColor: '#ef4444',
+    accentColor: '#facc15',
+    styleVariant: 'mohawk',
+  },
+  {
     id: 'hair_buns',
-    name: 'Candy Buns',
+    name: 'Space Buns',
     category: 'hair',
     price: 45,
     primaryColor: '#f472b6',
@@ -182,23 +309,13 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
   },
   {
     id: 'hair_waves',
-    name: 'Lilac Waves',
+    name: 'Long Waves',
     category: 'hair',
-    price: 60,
+    price: 55,
     primaryColor: '#a78bfa',
     secondaryColor: '#f472b6',
     accentColor: '#fde047',
     styleVariant: 'waves',
-  },
-  {
-    id: 'hair_ponytail',
-    name: 'Berry Ponytail',
-    category: 'hair',
-    price: 50,
-    primaryColor: '#3b2419',
-    secondaryColor: '#fb7185',
-    accentColor: '#fef08a',
-    styleVariant: 'ponytail',
   },
 
   // Glasses
@@ -214,6 +331,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     starter: true,
   },
   {
+    id: 'glasses_shades',
+    name: 'Cool Shades',
+    category: 'glasses',
+    price: 25,
+    primaryColor: '#1e293b',
+    secondaryColor: '#38bdf8',
+    accentColor: '#facc15',
+    styleVariant: 'shades',
+  },
+  {
     id: 'glasses_heart',
     name: 'Heart Shades',
     category: 'glasses',
@@ -222,16 +349,6 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     secondaryColor: '#fda4af',
     accentColor: '#ffffff',
     styleVariant: 'heart',
-  },
-  {
-    id: 'glasses_star',
-    name: 'Star Frames',
-    category: 'glasses',
-    price: 40,
-    primaryColor: '#fbbf24',
-    secondaryColor: '#38bdf8',
-    accentColor: '#fef9c3',
-    styleVariant: 'star',
   },
   {
     id: 'glasses_mint',
@@ -243,11 +360,21 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     accentColor: '#ffffff',
     styleVariant: 'round',
   },
+  {
+    id: 'glasses_star',
+    name: 'Star Frames',
+    category: 'glasses',
+    price: 40,
+    primaryColor: '#fbbf24',
+    secondaryColor: '#38bdf8',
+    accentColor: '#fef9c3',
+    styleVariant: 'star',
+  },
 
-  // Wings & Capes
+  // Back Gear (Capes, Jetpacks, Wings)
   {
     id: 'wings_none',
-    name: 'No Wings',
+    name: 'No Back Gear',
     category: 'wings',
     price: 0,
     primaryColor: '#e2e8f0',
@@ -255,6 +382,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     accentColor: '#cbd5e1',
     styleVariant: 'none',
     starter: true,
+  },
+  {
+    id: 'wings_cape',
+    name: 'Hero Cape',
+    category: 'wings',
+    price: 45,
+    primaryColor: '#ef4444',
+    secondaryColor: '#fbbf24',
+    accentColor: '#ffe4e6',
+    styleVariant: 'cape',
   },
   {
     id: 'wings_butterfly',
@@ -267,6 +404,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'butterfly',
   },
   {
+    id: 'wings_jetpack',
+    name: 'Rocket Pack',
+    category: 'wings',
+    price: 65,
+    primaryColor: '#e2e8f0',
+    secondaryColor: '#ef4444',
+    accentColor: '#fb923c',
+    styleVariant: 'jetpack',
+  },
+  {
     id: 'wings_angel',
     name: 'Cloud Wings',
     category: 'wings',
@@ -277,20 +424,10 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'angel',
   },
   {
-    id: 'wings_cape',
-    name: 'Royal Cape',
-    category: 'wings',
-    price: 65,
-    primaryColor: '#e11d48',
-    secondaryColor: '#fbbf24',
-    accentColor: '#ffe4e6',
-    styleVariant: 'cape',
-  },
-  {
     id: 'wings_rainbow',
     name: 'Star Wings',
     category: 'wings',
-    price: 90,
+    price: 85,
     primaryColor: '#a855f7',
     secondaryColor: '#fb923c',
     accentColor: '#fde047',
@@ -308,6 +445,16 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     accentColor: '#cbd5e1',
     styleVariant: 'none',
     starter: true,
+  },
+  {
+    id: 'prop_soccer',
+    name: 'Soccer Ball',
+    category: 'prop',
+    price: 20,
+    primaryColor: '#ffffff',
+    secondaryColor: '#1e293b',
+    accentColor: '#22c55e',
+    styleVariant: 'soccer',
   },
   {
     id: 'prop_lollipop',
@@ -330,14 +477,14 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
     styleVariant: 'wand',
   },
   {
-    id: 'prop_purse',
-    name: 'Jewel Bag',
+    id: 'prop_rocket',
+    name: 'Toy Rocket',
     category: 'prop',
-    price: 45,
-    primaryColor: '#38bdf8',
-    secondaryColor: '#fbbf24',
-    accentColor: '#f472b6',
-    styleVariant: 'purse',
+    price: 40,
+    primaryColor: '#ef4444',
+    secondaryColor: '#f8fafc',
+    accentColor: '#38bdf8',
+    styleVariant: 'rocket',
   },
   {
     id: 'prop_teddy',
@@ -351,13 +498,98 @@ export const WARDROBE_ITEMS: WardrobeItem[] = [
   },
 ];
 
-export const DEFAULT_EQUIPPED: EquippedOutfit = {
-  dress: 'dress_daisy',
-  hat: 'hat_none',
-  hair: 'hair_bob',
-  glasses: 'glasses_none',
-  wings: 'wings_none',
-  prop: 'prop_none',
+export const DOLL_PRESETS: DollPreset[] = [
+  // Girl doll versions
+  {
+    id: 'girl_maya',
+    name: 'Maya',
+    gender: 'girl',
+    appearance: { skinTone: 'peach', eyeColor: 'brown', hairColor: 'chestnut' },
+    hairId: 'hair_bob',
+    outfitId: 'dress_daisy',
+  },
+  {
+    id: 'girl_amara',
+    name: 'Amara',
+    gender: 'girl',
+    appearance: { skinTone: 'cocoa', eyeColor: 'brown', hairColor: 'black' },
+    hairId: 'hair_curls',
+    outfitId: 'dress_daisy',
+  },
+  {
+    id: 'girl_chloe',
+    name: 'Chloe',
+    gender: 'girl',
+    appearance: { skinTone: 'fair', eyeColor: 'blue', hairColor: 'blonde' },
+    hairId: 'hair_bob',
+    outfitId: 'dress_daisy',
+  },
+  {
+    id: 'girl_sofia',
+    name: 'Sofia',
+    gender: 'girl',
+    appearance: { skinTone: 'honey', eyeColor: 'hazel', hairColor: 'copper' },
+    hairId: 'hair_curls',
+    outfitId: 'dress_daisy',
+  },
+
+  // Boy doll versions
+  {
+    id: 'boy_leo',
+    name: 'Leo',
+    gender: 'boy',
+    appearance: { skinTone: 'peach', eyeColor: 'blue', hairColor: 'blonde' },
+    hairId: 'hair_spiky',
+    outfitId: 'outfit_star_tee',
+  },
+  {
+    id: 'boy_kai',
+    name: 'Kai',
+    gender: 'boy',
+    appearance: { skinTone: 'cocoa', eyeColor: 'brown', hairColor: 'black' },
+    hairId: 'hair_curls',
+    outfitId: 'outfit_star_tee',
+  },
+  {
+    id: 'boy_mateo',
+    name: 'Mateo',
+    gender: 'boy',
+    appearance: { skinTone: 'tan', eyeColor: 'brown', hairColor: 'chestnut' },
+    hairId: 'hair_spiky',
+    outfitId: 'outfit_star_tee',
+  },
+  {
+    id: 'boy_sam',
+    name: 'Sam',
+    gender: 'boy',
+    appearance: { skinTone: 'fair', eyeColor: 'green', hairColor: 'copper' },
+    hairId: 'hair_spiky',
+    outfitId: 'outfit_star_tee',
+  },
+];
+
+export const DEFAULT_EQUIPPED_BY_GENDER: Record<DollGender, EquippedOutfit> = {
+  girl: {
+    dress: 'dress_daisy',
+    hat: 'hat_none',
+    hair: 'hair_bob',
+    glasses: 'glasses_none',
+    wings: 'wings_none',
+    prop: 'prop_none',
+  },
+  boy: {
+    dress: 'outfit_star_tee',
+    hat: 'hat_none',
+    hair: 'hair_spiky',
+    glasses: 'glasses_none',
+    wings: 'wings_none',
+    prop: 'prop_none',
+  },
+};
+
+export const DEFAULT_APPEARANCE_BY_GENDER: Record<DollGender, DollAppearance> = {
+  girl: { skinTone: 'peach', eyeColor: 'violet', hairColor: 'chestnut' },
+  boy: { skinTone: 'tan', eyeColor: 'blue', hairColor: 'chestnut' },
 };
 
 export const STARTER_OWNED_IDS: string[] = WARDROBE_ITEMS.filter(

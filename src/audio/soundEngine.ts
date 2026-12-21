@@ -1,15 +1,44 @@
-// 100% procedural Web Audio API sound effects (zero external files)
+// 100% procedural Web Audio API sound effects + browser Speech Synthesis phonics (zero external files)
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private lastSpokenAt = 0;
 
   public setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (!enabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech cancellation errors on restricted devices
+      }
+    }
   }
 
   public isEnabled(): boolean {
     return this.enabled;
+  }
+
+  public speak(text: string, priority: 'normal' | 'high' = 'normal'): void {
+    if (!this.enabled || typeof window === 'undefined') return;
+    if (!('speechSynthesis' in window)) return;
+
+    const now = Date.now();
+    if (priority === 'normal' && now - this.lastSpokenAt < 280) return;
+    this.lastSpokenAt = now;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = 0.94;
+      utter.pitch = 1.18;
+      utter.volume = 0.9;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // Gracefully ignore if browser speech synthesis is unavailable
+    }
   }
 
   private ensureContext(): AudioContext | null {
@@ -77,12 +106,18 @@ class SoundEngine {
   }
 
   public playMatch(comboLevel: number): void {
-    // Cheerful ascending C major pentatonic marimba pop
     const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
     const baseIdx = Math.min(scale.length - 3, Math.max(0, comboLevel - 1));
     this.playTone(scale[baseIdx], 0.18, 'triangle', 0.16, 0);
     this.playTone(scale[baseIdx + 1], 0.18, 'triangle', 0.15, 0.055);
     this.playTone(scale[baseIdx + 2], 0.24, 'sine', 0.16, 0.11);
+  }
+
+  public playTargetBonus(): void {
+    const notes = [659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => {
+      this.playTone(f, 0.22, 'triangle', 0.15, i * 0.05);
+    });
   }
 
   public playCoin(): void {

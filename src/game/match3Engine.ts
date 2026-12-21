@@ -1,4 +1,11 @@
-import { CascadeStep, GemCell, GemKind, GridCoord } from '../types/game';
+import {
+  CascadeStep,
+  GemCell,
+  GemKind,
+  GridCoord,
+  LearningMode,
+  LetterCase,
+} from '../types/game';
 
 export const BOARD_SIZE = 6;
 
@@ -24,6 +31,13 @@ function randomGemKind(exclude: GemKind[] = []): GemKind {
       : GEM_KINDS;
   const list = pool.length > 0 ? pool : GEM_KINDS;
   return list[Math.floor(Math.random() * list.length)];
+}
+
+function pickLetterCase(mode: LearningMode): LetterCase {
+  if (mode === 'case_mix') {
+    return Math.random() < 0.5 ? 'upper' : 'lower';
+  }
+  return 'upper';
 }
 
 export type BoardGrid = GemCell[][];
@@ -85,8 +99,13 @@ export function findMatches(board: BoardGrid): GridCoord[] {
   return coords;
 }
 
-export function findValidMove(board: BoardGrid): [GridCoord, GridCoord] | null {
+export function findValidMove(
+  board: BoardGrid,
+  preferredKind?: GemKind | null
+): [GridCoord, GridCoord] | null {
   const test = cloneBoard(board);
+  let fallbackMove: [GridCoord, GridCoord] | null = null;
+
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       // Try swapping right
@@ -94,35 +113,52 @@ export function findValidMove(board: BoardGrid): [GridCoord, GridCoord] | null {
         const tmp = test[r][c];
         test[r][c] = test[r][c + 1];
         test[r][c + 1] = tmp;
-        if (findMatches(test).length >= 3) {
-          return [
+        const matches = findMatches(test);
+        if (matches.length >= 3) {
+          const pair: [GridCoord, GridCoord] = [
             { row: r, col: c },
             { row: r, col: c + 1 },
           ];
+          if (
+            preferredKind &&
+            matches.some((m) => test[m.row][m.col].kind === preferredKind)
+          ) {
+            return pair;
+          }
+          if (!fallbackMove) fallbackMove = pair;
         }
         test[r][c + 1] = test[r][c];
         test[r][c] = tmp;
       }
+
       // Try swapping down
       if (r + 1 < BOARD_SIZE) {
         const tmp = test[r][c];
         test[r][c] = test[r + 1][c];
         test[r + 1][c] = tmp;
-        if (findMatches(test).length >= 3) {
-          return [
+        const matches = findMatches(test);
+        if (matches.length >= 3) {
+          const pair: [GridCoord, GridCoord] = [
             { row: r, col: c },
             { row: r + 1, col: c },
           ];
+          if (
+            preferredKind &&
+            matches.some((m) => test[m.row][m.col].kind === preferredKind)
+          ) {
+            return pair;
+          }
+          if (!fallbackMove) fallbackMove = pair;
         }
         test[r + 1][c] = test[r][c];
         test[r][c] = tmp;
       }
     }
   }
-  return null;
+  return fallbackMove;
 }
 
-export function createInitialBoard(): BoardGrid {
+export function createInitialBoard(mode: LearningMode = 'abc'): BoardGrid {
   for (let attempt = 0; attempt < 40; attempt++) {
     const grid: BoardGrid = [];
     for (let r = 0; r < BOARD_SIZE; r++) {
@@ -140,6 +176,7 @@ export function createInitialBoard(): BoardGrid {
           kind: randomGemKind(excluded),
           row: r,
           col: c,
+          letterCase: pickLetterCase(mode),
         });
       }
       grid.push(row);
@@ -156,7 +193,13 @@ export function createInitialBoard(): BoardGrid {
     const row: GemCell[] = [];
     for (let c = 0; c < BOARD_SIZE; c++) {
       const kind = GEM_KINDS[(r * 2 + c) % GEM_KINDS.length];
-      row.push({ id: allocateTileId(), kind, row: r, col: c });
+      row.push({
+        id: allocateTileId(),
+        kind,
+        row: r,
+        col: c,
+        letterCase: pickLetterCase(mode),
+      });
     }
     fallback.push(row);
   }
@@ -178,7 +221,8 @@ export interface MoveResolution {
 export function resolveSwapMove(
   board: BoardGrid,
   from: GridCoord,
-  to: GridCoord
+  to: GridCoord,
+  mode: LearningMode = 'abc'
 ): MoveResolution {
   if (!areAdjacent(from, to)) {
     return {
@@ -219,7 +263,6 @@ export function resolveSwapMove(
     const matchedSet = new Set(matched.map((m) => `${m.row},${m.col}`));
     const matchedKinds = matched.map((m) => working[m.row][m.col].kind);
 
-    // Reward coins generously for kids: 5 coins per gem + bonus for 4+ matches * combo
     const count = matched.length;
     const baseCoins = count * 5 + (count >= 4 ? (count - 3) * 10 : 0);
     const coinsEarned = baseCoins * comboLevel;
@@ -231,7 +274,6 @@ export function resolveSwapMove(
     const movedTiles: CascadeStep['movedTiles'] = [];
     const spawnedTiles: CascadeStep['spawnedTiles'] = [];
 
-    // Apply gravity column by column
     for (let c = 0; c < BOARD_SIZE; c++) {
       const survivors: GemCell[] = [];
       for (let r = BOARD_SIZE - 1; r >= 0; r--) {
@@ -258,7 +300,6 @@ export function resolveSwapMove(
         writeRow--;
       }
 
-      // Spawn new tiles from above the board
       for (let s = 0; s < missingCount; s++) {
         const targetRow = writeRow;
         const spawnFromRow = targetRow - missingCount;
@@ -267,11 +308,13 @@ export function resolveSwapMove(
           kind: randomGemKind(),
           row: targetRow,
           col: c,
+          letterCase: pickLetterCase(mode),
         };
         working[targetRow][c] = newCell;
         spawnedTiles.push({
           id: newCell.id,
           kind: newCell.kind,
+          letterCase: newCell.letterCase,
           fromRow: spawnFromRow,
           toRow: targetRow,
           col: c,
@@ -298,7 +341,7 @@ export function resolveSwapMove(
   let shuffled = false;
 
   if (findValidMove(finalBoard) === null) {
-    finalBoard = createInitialBoard();
+    finalBoard = createInitialBoard(mode);
     shuffled = true;
   }
 

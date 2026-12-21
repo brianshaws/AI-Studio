@@ -1,10 +1,39 @@
-export type GemKind = 'ruby' | 'sapphire' | 'emerald' | 'sunburst' | 'amethyst' | 'tangerine';
+export type GemKind =
+  | 'ruby'
+  | 'sapphire'
+  | 'emerald'
+  | 'sunburst'
+  | 'amethyst'
+  | 'tangerine';
+
+export type LearningMode = 'abc' | 'case_mix' | 'numbers';
+
+export type LetterCase = 'upper' | 'lower';
+
+export interface LearningSymbol {
+  key: string;
+  upperLabel: string;
+  lowerLabel: string;
+  word: string;
+  spokenPhrase: string;
+  spokenShort: string;
+  dotCount?: number;
+  kind: 'letter' | 'number';
+}
+
+export interface LearningSet {
+  id: string;
+  label: string;
+  modeGroup: 'letters' | 'numbers';
+  symbolKeys: [string, string, string, string, string, string];
+}
 
 export interface GemCell {
   id: number;
   kind: GemKind;
   row: number;
   col: number;
+  letterCase: LetterCase;
 }
 
 export interface GridCoord {
@@ -38,11 +67,14 @@ export interface CascadeStep {
   spawnedTiles: Array<{
     id: number;
     kind: GemKind;
+    letterCase: LetterCase;
     fromRow: number;
     toRow: number;
     col: number;
   }>;
 }
+
+export type DollGender = 'girl' | 'boy';
 
 export type WardrobeCategory =
   | 'dress'
@@ -52,13 +84,56 @@ export type WardrobeCategory =
   | 'wings'
   | 'prop';
 
-export type SkinToneId = 'peach' | 'honey' | 'caramel' | 'cocoa';
+export type SkinToneId =
+  | 'fair'
+  | 'peach'
+  | 'tan'
+  | 'honey'
+  | 'caramel'
+  | 'cocoa';
+
+export type EyeColorId = 'brown' | 'blue' | 'green' | 'hazel' | 'violet';
+
+export type HairColorId =
+  | 'chestnut'
+  | 'blonde'
+  | 'black'
+  | 'copper'
+  | 'pink'
+  | 'sky';
 
 export interface SkinToneOption {
   id: SkinToneId;
   name: string;
   hex: string;
   blushHex: string;
+}
+
+export interface EyeColorOption {
+  id: EyeColorId;
+  name: string;
+  hex: string;
+}
+
+export interface HairColorOption {
+  id: HairColorId;
+  name: string;
+  hex: string;
+}
+
+export interface DollAppearance {
+  skinTone: SkinToneId;
+  eyeColor: EyeColorId;
+  hairColor: HairColorId;
+}
+
+export interface DollPreset {
+  id: string;
+  name: string;
+  gender: DollGender;
+  appearance: DollAppearance;
+  hairId: string;
+  outfitId: string;
 }
 
 export interface WardrobeItem {
@@ -81,9 +156,13 @@ export interface PlayerProgress {
   bestScore: number;
   movesCount: number;
   ownedIds: string[];
-  equipped: EquippedOutfit;
-  skinTone: SkinToneId;
+  activeGender: DollGender;
+  equippedByGender: Record<DollGender, EquippedOutfit>;
+  appearanceByGender: Record<DollGender, DollAppearance>;
   soundEnabled: boolean;
+  learningMode: LearningMode;
+  learningSetId: string;
+  masteredKeys: string[];
 }
 
 export interface ToastBanner {
